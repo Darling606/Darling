@@ -281,30 +281,40 @@ export struct PetProfilePage {
   async saveAvatar(sourceUri: string): Promise<void> {
     try {
       if (this.avatarPetIndex < 0 || this.avatarPetIndex >= this.petList.length) { return; }
-      const pet: PetProfile = this.petList[this.avatarPetIndex];
+      const petId: string = this.petList[this.avatarPetIndex].id;
+      const previousAvatar: string = this.petList[this.avatarPetIndex].avatar;
       const ctx = getContext(this);
       const avatarDir: string = ctx.filesDir + '/avatars';
-      const destPath: string = avatarDir + '/' + pet.id + '.jpg';
+      const destPath: string = avatarDir + '/' + petId + '.jpg';
+      const tempPath: string = destPath + '.' + generateId() + '.tmp';
 
       try {
-        fileIo.mkdirSync(avatarDir);
+        await fileIo.mkdir(avatarDir);
       } catch (e) {
         // directory may already exist
       }
 
+      let moved: boolean = false;
       try {
-        fileIo.unlinkSync(destPath);
-      } catch (e) {
-        // file may not exist
+        const source: fileIo.File = await fileIo.open(sourceUri, fileIo.OpenMode.READ_ONLY);
+        try {
+          await fileIo.copyFile(source.fd, tempPath);
+        } finally {
+          await fileIo.close(source);
+        }
+        if (!this.petList.some((item: PetProfile): boolean => item.id === petId && item.avatar === previousAvatar)) {
+          return;
+        }
+        await fileIo.rename(tempPath, destPath);
+        moved = true;
+      } finally {
+        if (!moved) {
+          try { await fileIo.unlink(tempPath); } catch (e) { /* file may not exist */ }
+        }
       }
 
-      const srcFd = fileIo.openSync(sourceUri, fileIo.OpenMode.READ_ONLY);
-      const dstFd = fileIo.openSync(destPath, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
-      const stat = fileIo.statSync(sourceUri);
-      fileIo.copyFileSync(srcFd.fd, dstFd.fd, stat.size);
-      fileIo.closeSync(srcFd);
-      fileIo.closeSync(dstFd);
-
+      const pet: PetProfile | undefined = this.petList.find((item: PetProfile): boolean => item.id === petId);
+      if (!pet || pet.avatar !== previousAvatar) { return; }
       pet.avatar = destPath;
       pet.updatedAt = Date.now();
       pet.deleted = false;

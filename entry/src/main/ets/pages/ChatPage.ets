@@ -248,15 +248,18 @@ export struct ChatPage {
         .layoutWeight(1).justifyContent(FlexAlign.Center)
       } else {
         List({ space: 0, scroller: this.scroller }) {
-          ForEach(this.chatList, (record: ChatRecord) => {
-            ListItem() {
-              ChatBubble({
-                role: record.role,
-                content: record.content,
-                timestamp: record.timestamp
-              })
-            }
-          }, (record: ChatRecord) => 'chat_' + record.id)
+          Repeat<ChatRecord>(this.chatList)
+            .each((record: RepeatItem<ChatRecord>) => {
+              ListItem() {
+                ChatBubble({
+                  role: record.item.role,
+                  content: record.item.content,
+                  timestamp: record.item.timestamp
+                })
+              }
+            })
+            .key((record: ChatRecord): string => 'chat_' + record.id)
+            .virtualScroll()
 
           if (this.isTyping && this.replyText.length > 0) {
             ListItem() {
